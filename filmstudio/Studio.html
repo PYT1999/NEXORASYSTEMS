@@ -1,0 +1,61 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Filmstudio · Wan 2.2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141715;color:#f0f0e7;font:16px/1.5 "Inter",system-ui,sans-serif}main{max-width:900px;margin:auto;padding:6vh 5vw}header{border-bottom:1px solid #555d51;padding-bottom:18px;margin-bottom:30px}h1{font:normal clamp(46px,8vw,84px)/1.1 Georgia,serif;margin:0}header p{color:#c1c8bb}label,summary{display:block;font-weight:600;margin:16px 0 5px}textarea,select{width:100%;background:#242923;color:inherit;border:1px solid #647061;padding:12px;border-radius:7px;font:inherit}textarea{min-height:100px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 18px}button,a{font:inherit;color:#cbea97}button{cursor:pointer;border:1px solid #77836d;background:none;border-radius:6px;padding:10px 15px}button:disabled{opacity:.5}#run{background:#cbea97;color:#172015;font-weight:700}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0}details{margin:15px 0}summary{cursor:pointer}pre{white-space:pre-wrap;color:#c4cdbf}video{max-width:100%;max-height:65vh}#status{white-space:pre-wrap}fieldset{border:0;padding:0;margin:0}
+</style><main><header><h1>Filmstudio</h1><p>Lokale Videogenerierung mit Wan 2.2 · 24 Bilder pro Sekunde</p></header>
+<form id="form"><label for="scene">Was passiert in deiner Aufnahme?</label><textarea id="scene" required maxlength="4000">Ein schwarzer Jeep Grand Cherokee SRT fährt langsam über eine nasse Alpenstrasse. Wasser spritzt unter den Reifen hervor, während sich die Berge im Lack spiegeln.</textarea>
+<div class="grid"><div><label for="cam">Kamera</label><select id="cam"><option value="Low side tracking shot at vehicle speed, stable horizon.">Seitliche Verfolgungsfahrt</option><option value="Locked tripod shot, fixed framing.">Festes Stativ</option><option value="Slow, steady dolly towards the subject.">Langsame Annäherung</option></select></div>
+<div><label for="light">Licht</label><select id="light"><option value="Soft overcast daylight with diffuse reflections.">Bedeckter Himmel</option><option value="Low warm evening sun, long directional shadows.">Goldene Stunde</option><option value="Soft side lighting from a large studio softbox.">Studiolicht</option></select></div>
+<div><label for="size">Bildformat</label><select id="size"><option value="768x448">Quer · 768 × 448</option><option value="1280x704">Quer · 1280 × 704</option><option value="704x1280">Hoch · 704 × 1280</option></select></div>
+<div><label for="length">Cliplänge</label><select id="length"><option value="49">ca. 2 Sekunden</option><option value="121">ca. 5 Sekunden</option></select></div></div>
+<details><summary>Regie-Prompt ansehen</summary><pre id="preview"></pre></details><div class="actions"><button id="run">Video generieren</button><button type="button" id="save">Workflow herunterladen</button></div></form>
+<p id="status" role="status"></p><video hidden controls id="player"></video><p><a hidden id="download" download>Video speichern</a></p>
+<details><summary>Einrichtung und Offline-Betrieb</summary><p>Den Ordner filmstudio nach ComfyUI/custom_nodes kopieren, die drei Modelle aus der Anleitung installieren und ComfyUI neu starten. Hinter die lokale ComfyUI-Adresse /filmstudio/ setzen. Nach dem Modelldownload läuft die Berechnung lokal. Beim direkten Öffnen dieser HTML-Datei kannst du den Workflow herunterladen und in ComfyUI öffnen.</p><a href="https://comfyanonymous.github.io/ComfyUI_examples/wan22/">Offizielle Modelldownloads für Wan 2.2 5B</a></details></main>
+<script>
+const el=id=>document.getElementById(id);
+const localFile=location.protocol==='file:';
+const promptText=()=>[el('scene').value.trim(),el('cam').value,el('light').value,'One continuous photorealistic live-action shot. Natural motion blur, consistent geometry, realistic surface texture and physically plausible reflections.'].join('\n');
+function workflow(){
+ const [width,height]=el('size').value.split('x').map(Number);
+ const node=(class_type,inputs)=>({class_type,inputs});
+ return {
+ '1':node('UNETLoader',{unet_name:'wan2.2_ti2v_5B_fp16.safetensors',weight_dtype:'default'}),
+ '2':node('CLIPLoader',{clip_name:'umt5_xxl_fp8_e4m3fn_scaled.safetensors',type:'wan',device:'default'}),
+ '3':node('VAELoader',{vae_name:'wan2.2_vae.safetensors'}),
+ '4':node('ModelSamplingSD3',{model:['1',0],shift:8}),
+ '5':node('CLIPTextEncode',{clip:['2',0],text:promptText()}),
+ '6':node('CLIPTextEncode',{clip:['2',0],text:'flicker, warping, rubbery movement, CGI, oversaturated, subtitles, watermark, duplicate objects'}),
+ '7':node('Wan22ImageToVideoLatent',{vae:['3',0],width,height,length:Number(el('length').value),batch_size:1}),
+ '8':node('KSampler',{model:['4',0],positive:['5',0],negative:['6',0],latent_image:['7',0],seed:crypto.getRandomValues(new Uint32Array(1))[0],steps:30,cfg:5,sampler_name:'uni_pc',scheduler:'simple',denoise:1}),
+ '9':node('VAEDecode',{samples:['8',0],vae:['3',0]}),
+ '10':node('SaveWEBM',{images:['9',0],filename_prefix:'Filmstudio/Clip',codec:'vp9',fps:24,crf:18})};
+}
+function refresh(){el('preview').textContent=promptText()}
+el('form').oninput=refresh;refresh();
+el('save').onclick=()=>{if(!el('form').reportValidity())return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(workflow(),null,2)],{type:'application/json'}));a.download='Filmstudio-Workflow.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+const status=text=>el('status').textContent=text;
+async function api(url,options){const r=await fetch(url,options);if(!r.ok){throw Error((await r.text()).slice(0,1500)||r.statusText)}return r.json()}
+async function monitor(id){
+ el('run').disabled=true;
+ try{
+ while(true){
+ const job=(await api('/history/'+encodeURIComponent(id)))[id];
+ if(job?.status?.status_str==='error'){const err=job.status.messages?.find(m=>m[0]==='execution_error');throw Error(err?.[1]?.exception_message||'ComfyUI meldet einen Renderfehler.')}
+ if(job?.status?.completed){
+ const files=Object.values(job.outputs?.['10']||{}).flat();
+ const clip=files.find(f=>f?.filename?.endsWith('.webm'));
+ if(!clip)throw Error('Ausgabe im ComfyUI-Ordner output/Filmstudio prüfen.');
+ const url='/view?'+new URLSearchParams({filename:clip.filename,subfolder:clip.subfolder||'',type:clip.type||'output'});
+ el('player').src=url;el('player').hidden=false;el('download').href=url;el('download').hidden=false;status('Dein Clip ist fertig.');break;
+ }
+ await new Promise(resolve=>setTimeout(resolve,2500));
+ }
+ }catch(e){status('Auftrag '+id+' · '+e.message+' Prüfe Verlauf und Ausgabe in ComfyUI.')}finally{el('run').disabled=false}
+}
+if(localFile){el('run').disabled=true;status('Für die Videoberechnung das Studio über ComfyUI öffnen. Die Einrichtung steht unten.')}
+el('form').onsubmit=async e=>{e.preventDefault();if(localFile||el('run').disabled)return;el('run').disabled=true;status('Auftrag wird übermittelt …');
+ try{const data=await api('/prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:workflow()})});
+ if(!data.prompt_id)throw Error('Keine Auftragsnummer erhalten.');
+ status('In der Renderwarteschlange oder in Berechnung. Auftrag '+data.prompt_id);await monitor(data.prompt_id)}
+ catch(error){status('Start fehlgeschlagen. Prüfe ComfyUI und die drei Modelldateien. '+error.message);el('run').disabled=false}
+};
+</script></html>
