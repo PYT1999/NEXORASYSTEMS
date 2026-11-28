@@ -1,0 +1,21 @@
+FILMSTUDIO FÜR COMFYUI
+
+1. Aktuelles ComfyUI installieren: https://www.comfy.org/download
+2. Die drei verlinkten Dateien unter „5B Model“ und „Text encoder and VAE“ laden:
+   https://comfyanonymous.github.io/ComfyUI_examples/wan22/
+   In den jeweiligen Modellordner legen:
+   models/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors
+   models/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors
+   models/vae/wan2.2_vae.safetensors
+3. Den kompletten entpackten Ordner filmstudio (mit __init__.py und Studio.html)
+   in den aktiven custom_nodes-Ordner von ComfyUI kopieren. ComfyUI neu starten.
+4. Die lokale ComfyUI-Adresse im Browser öffnen und /filmstudio/ anhängen,
+   z. B. http://127.0.0.1:8188/filmstudio/ . Bei Desktop den dort angezeigten Port verwenden.
+5. Zum Ausprobieren 768 × 448 und 2 Sekunden wählen. Nach Ende der Berechnung
+   erscheint das Video im Browser. Die WebM-Datei bleibt in output/Filmstudio.
+   Bei knappem Grafikspeicher zuerst die kurze, kleine Einstellung verwenden.
+
+Die Modellgewichte werden separat geladen. Das Studio benötigt kein ChatGPT-Konto.
+Den Regie-Prompt erzeugen lokale Textregeln. Szenentext und fertiges Video bleiben
+bei lokaler Installation auf deinem Rechner. Direkt per Doppelklick lässt sich die
+HTML-Datei auch zum Erstellen und Exportieren eines ComfyUI-API-Workflows nutzen.
